@@ -65,6 +65,8 @@ try {
 <h2 id="editing-title"></h2>
 <p id="editing-help">Stremio keeps the address the addon was installed with. Change it here, and the addon stays where it is, with its lists as you have them.</p>
 <div id="editing-fields"></div>
+<p id="editing-result" contenteditable="plaintext-only" role="textbox" aria-label="Address" spellcheck="false" autocapitalize="off"></p>
+<a id="editing-configure" class="link-button" target="_blank" rel="noopener" hidden></a>
 <p id="editing-problem" role="alert" hidden></p>
 <button class="button" value="save">Save the address</button>
 </form>
@@ -1022,6 +1024,9 @@ function keepWhole() {
 
 // To the page the addon has to set it up, in another tab, where Stremio sends the Configure button: the address of the addon with configure in place of its manifest;
 // the ones with nothing to set up have the place kept, so the buttons don't move from one to the next
+const gearIcon =
+  '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>'
+
 function configureLink(addon) {
   const hints = addon.manifest.behaviorHints || {}
   const link = document.createElement(hints.configurable ? "a" : "span")
@@ -1030,8 +1035,7 @@ function configureLink(addon) {
     link.style.visibility = "hidden"
     return link
   }
-  link.innerHTML =
-    '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>'
+  link.innerHTML = gearIcon
   link.href = addon.transportUrl.replace("manifest.json", "configure")
   link.target = "_blank"
   link.rel = "noopener noreferrer"
@@ -1068,37 +1072,44 @@ function editButton(addon) {
   return button
 }
 
-// The address in a box of its own, with its options one by one when it has them between commas, which is where what changes is, as the IP of a computer at home
+// The address in a box of its own, with its options one by one when it has them, which is where what changes is, as the IP of a computer at home; the address of the line below
+// can be written or pasted too, as the one of an addon from somewhere else, and the options are then the ones of that
 function editAddress(addon) {
   const dialog = document.getElementById("editing")
   const fields = document.getElementById("editing-fields")
+  const result = document.getElementById("editing-result")
+  const configure = document.getElementById("editing-configure")
   const problem = document.getElementById("editing-problem")
   document.getElementById("editing-title").textContent = "Edit the address of " + addon.manifest.name
   problem.hidden = true
-  const parts = addressParts(addon.transportUrl)
-  const options = parts ? parts.options.slice() : []
-  const wholeAddress = document.createElement("input")
-  wholeAddress.type = "url"
-  wholeAddress.value = addon.transportUrl
-  wholeAddress.autocomplete = "off"
-  wholeAddress.spellcheck = false
-  wholeAddress.setAttribute("aria-label", "Address")
+  let typed = addon.transportUrl
+  let parts = addressParts(typed)
+  let options = parts ? parts.options.slice() : []
+  let editing = -1
+  const address = () => (parts ? addressFromParts({ ...parts, options }) : typed.trim())
   const inputs = () => [...fields.querySelectorAll(".option input")]
   const draw = () => {
-    if (!parts) return fields.replaceChildren(wholeAddress)
-    const head = Object.assign(document.createElement("p"), { className: "address-part", textContent: parts.head })
     const rows = options.map((option, at) => {
       const row = document.createElement("div")
       row.className = "option"
       const input = Object.assign(document.createElement("input"), { value: option, autocomplete: "off", spellcheck: false })
       input.setAttribute("aria-label", "Option " + (at + 1))
-      input.addEventListener("input", () => (options[at] = input.value))
+      input.addEventListener("input", () => {
+        options[at] = input.value
+        showResult()
+      })
+      input.addEventListener("focus", () => {
+        editing = at
+        showResult()
+      })
       const remove = Object.assign(document.createElement("button"), { type: "button", className: "move remove", textContent: "✕" })
       remove.setAttribute("aria-label", "Take out option " + (at + 1))
       remove.title = "Take it out"
       remove.addEventListener("click", () => {
         options.splice(at, 1)
+        editing = -1
         draw()
+        showResult()
       })
       row.append(input, remove)
       return row
@@ -1107,13 +1118,46 @@ function editAddress(addon) {
     add.addEventListener("click", () => {
       options.push("")
       draw()
+      showResult()
       inputs().at(-1).focus()
     })
-    const tail = Object.assign(document.createElement("p"), { className: "address-part", textContent: parts.tail })
-    fields.replaceChildren(head, ...rows, add, tail)
+    fields.replaceChildren(...rows, ...(parts ? [add] : []))
+  }
+  const showResult = () => {
+    const to = address()
+    if (!to || !parts) result.textContent = to || "This is not an address yet"
+    else {
+      const pieces = options.flatMap((option, at) => (option.trim() ? [{ text: option.trim(), bold: at === editing }] : []))
+      const nodes = pieces.flatMap((piece, at) => {
+        const separator = at ? parts.separator : ""
+        return piece.bold ? [separator, Object.assign(document.createElement("strong"), { textContent: piece.text })] : [separator + piece.text]
+      })
+      result.replaceChildren(parts.head, ...nodes, pieces.length ? parts.tail : parts.tail.slice(1))
+    }
+    showConfigure()
+  }
+  const showConfigure = () => {
+    const to = address()
+    const link = to && addon.manifest.behaviorHints?.configurable && to.endsWith("/manifest.json") ? to.replace(/manifest\.json$/, "configure") : ""
+    configure.hidden = !link
+    if (!link) return
+    configure.href = link
+    configure.innerHTML = gearIcon + " Configure"
+    configure.title = "Configure " + addon.manifest.name + ", in another tab"
+  }
+  result.oninput = () => {
+    typed = result.textContent
+    parts = addressParts(typed.trim())
+    options = parts ? parts.options.slice() : []
+    editing = -1
+    draw()
+    showConfigure()
+  }
+  result.onkeydown = event => {
+    if (event.key === "Enter") event.preventDefault()
   }
   draw()
-  const address = () => (parts ? addressFromParts({ ...parts, options }) : wholeAddress.value.trim())
+  showResult()
   const close = () => dialog.close("cancel")
   document.getElementById("editing-close").onclick = close
   document.getElementById("editing-form").onsubmit = event => {
@@ -1133,7 +1177,7 @@ function editAddress(addon) {
     if (to !== addon.transportUrl) changeAddress(addon, to)
   }
   dialog.showModal()
-  ;(parts ? inputs()[0] : wholeAddress)?.focus()
+  ;(parts ? inputs()[0] : result).focus()
 }
 
 // What the page keeps by the address of an addon goes to the new one, and the addon is asked again there, as it may say something else with other options

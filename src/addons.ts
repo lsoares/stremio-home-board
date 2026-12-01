@@ -191,18 +191,21 @@ export function changedAddress<T extends { transportUrl: string }>(collection: T
   return collection.map(addon => (addon.transportUrl === change.address ? { ...addon, transportUrl: change.to } : addon))
 }
 
-// An address in its parts, when it has options: the last part of the path before the manifest, with the options between commas, as the addons that take them in the address say them
-// (`/kids/casa-192.168.1.67-7010,semlinks/manifest.json`); what comes before them and what comes after. Nothing for an address that has none, which is only edited as a whole. Plain
-// code, as the ones above
-export function addressParts(address: string): { head: string; options: string[]; tail: string } | undefined {
-  const found = /^(https?:\/\/[^/?#\s]+\/(?:[^?#\s]*\/)?)([^/?#,\s]+(?:,[^/?#,\s]+)+)(\/manifest\.json)$/.exec(address)
-  return found ? { head: found[1], options: found[2].split(","), tail: found[3] } : undefined
+// An address in its parts, when it has options: the last part of the path before the manifest, with the options between commas (`/kids/casa-192.168.1.67-7010,semlinks/manifest.json`)
+// or, when it says things as `name=value`, between `&` (`/langs=por,eng&skip=noises/manifest.json`, where the commas belong to a value); what comes before them, what comes after, and
+// what is between them. Nothing for an address that has no part before the manifest, which is only edited as a whole. Plain code, as the ones above
+export function addressParts(address: string): { head: string; options: string[]; separator: string; tail: string } | undefined {
+  const found = /^(https?:\/\/[^/?#\s]+\/(?:[^?#\s]*\/)?)([^/?#\s]+)(\/manifest\.json)$/.exec(address)
+  if (!found) return undefined
+  const separator = /[=&]/.test(found[2]) ? "&" : ","
+  const options = found[2].split(separator)
+  return { head: found[1], options, separator, tail: found[3] }
 }
 
 // The address that the parts make, the empty options left out; nothing when an option has a slash, a space or a mark that ends the path, as it would not be one option. Plain code,
 // as the ones above
-export function addressFromParts(parts: { head: string; options: string[]; tail: string }): string | undefined {
+export function addressFromParts(parts: { head: string; options: string[]; separator: string; tail: string }): string | undefined {
   const options = parts.options.map(option => option.trim()).filter(option => option)
   if (options.some(option => /[/?#\s]/.test(option))) return undefined
-  return parts.head + (options.length ? options.join(",") + parts.tail : parts.tail.slice(1))
+  return parts.head + (options.length ? options.join(parts.separator) + parts.tail : parts.tail.slice(1))
 }

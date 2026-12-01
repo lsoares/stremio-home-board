@@ -937,9 +937,24 @@ dialog .find-heading:empty {
   align-items: center;
   gap: 0.4rem;
 }
-#editing-fields .address-part {
-  margin: 0;
+#editing-result {
+  margin: 0.2rem 0 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   overflow-wrap: anywhere;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+#editing-result:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 1px;
+}
+#editing-configure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
   font-size: 0.85rem;
 }
 #editing-problem {

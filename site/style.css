@@ -910,3 +910,42 @@ dialog .find-heading {
 dialog .find-heading:empty {
   display: none;
 }
+
+#editing {
+  width: min(34rem, calc(100vw - 2rem));
+}
+#editing p#editing-help {
+  margin-bottom: 1rem;
+}
+#editing-fields {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+#editing-fields input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+#editing-fields .option {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+#editing-fields .address-part {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+#editing-problem {
+  margin: 0 0 1rem;
+  color: var(--bad);
+}
+#editing .button {
+  width: 100%;
+}

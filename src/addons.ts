@@ -183,3 +183,26 @@ export function firstChange<T extends { transportUrl: string; manifest: { id?: s
   if (id === "com.linvo.cinemeta" || below[0] === moved) return undefined
   return { address: moved.transportUrl, before: below.find(addon => addon !== moved)?.transportUrl || "" }
 }
+
+// The addon of the address put at another one, in the place it was, with all it had; nothing when no addon has that address, or when another has the one asked for, as the
+// collection would have two of it. Plain code, as the ones above
+export function changedAddress<T extends { transportUrl: string }>(collection: T[], change: { address: string; to: string }): T[] {
+  if (change.to === change.address || collection.some(addon => addon.transportUrl === change.to)) return collection
+  return collection.map(addon => (addon.transportUrl === change.address ? { ...addon, transportUrl: change.to } : addon))
+}
+
+// An address in its parts, when it has options: the last part of the path before the manifest, with the options between commas, as the addons that take them in the address say them
+// (`/kids/casa-192.168.1.67-7010,semlinks/manifest.json`); what comes before them and what comes after. Nothing for an address that has none, which is only edited as a whole. Plain
+// code, as the ones above
+export function addressParts(address: string): { head: string; options: string[]; tail: string } | undefined {
+  const found = /^(https?:\/\/[^/?#\s]+\/(?:[^?#\s]*\/)?)([^/?#,\s]+(?:,[^/?#,\s]+)+)(\/manifest\.json)$/.exec(address)
+  return found ? { head: found[1], options: found[2].split(","), tail: found[3] } : undefined
+}
+
+// The address that the parts make, the empty options left out; nothing when an option has a slash, a space or a mark that ends the path, as it would not be one option. Plain code,
+// as the ones above
+export function addressFromParts(parts: { head: string; options: string[]; tail: string }): string | undefined {
+  const options = parts.options.map(option => option.trim()).filter(option => option)
+  if (options.some(option => /[/?#\s]/.test(option))) return undefined
+  return parts.head + (options.length ? options.join(",") + parts.tail : parts.tail.slice(1))
+}

@@ -59,6 +59,16 @@ try {
 <button class="button danger" value="uninstall">Uninstall</button>
 </form>
 </dialog>
+<dialog id="editing" aria-labelledby="editing-title">
+<form method="dialog" id="editing-form">
+<button class="move close" type="button" id="editing-close" aria-label="Close" title="Close">✕</button>
+<h2 id="editing-title"></h2>
+<p id="editing-help">Stremio keeps the address the addon was installed with. Change it here, and the addon stays where it is, with its lists as you have them.</p>
+<div id="editing-fields"></div>
+<p id="editing-problem" role="alert" hidden></p>
+<button class="button" value="save">Save the address</button>
+</form>
+</dialog>
 <dialog id="restoring" aria-labelledby="restoring-title">
 <form method="dialog">
 <button class="move close" value="cancel" aria-label="Close" title="Close" autofocus>✕</button>
@@ -361,7 +371,7 @@ function item(addon, at) {
     toggleOpen(addon)
   })
   name.append(title, subOf(addon))
-  row.append(logo, name, configureLink(addon), arrow(addon, at, -1, "▲", "up"), arrow(addon, at, 1, "▼", "down"), uninstallButton(addon))
+  row.append(logo, name, configureLink(addon), editButton(addon), arrow(addon, at, -1, "▲", "up"), arrow(addon, at, 1, "▼", "down"), uninstallButton(addon))
   if (opened.has(addon.transportUrl)) row.append(bodyOf(addon, [...title.querySelectorAll(".flag")]))
   // A click on the row opens or closes its lists, except on what has a click of its own
   row.addEventListener("click", event => {
@@ -815,6 +825,12 @@ function flagOf(kind, text) {
   return flag
 }
 
+// What upgrades an addon to what it says now, with the lists as the person has them and what is new of it; nothing when there is nothing new that matters to Stremio
+function upgradeChange(addon, manifest) {
+  const news = whatIsNew(addon.manifest, manifest, knownOf(addon, manifest))
+  return news.length ? { kind: "upgrade", address: addon.transportUrl, manifest: upgradedManifest(addon.manifest, manifest, knownOf(addon, manifest)), news } : undefined
+}
+
 // Each addon is asked for its manifest, as Stremio doesn't do it again after the install, and each one that says something else is put in the collection with it, all
 // at once; the ones Stremio won't change, the ones on this computer or network and the ones that don't answer are left, and the page says which didn't
 async function upgradeAll() {
@@ -827,9 +843,8 @@ async function upgradeAll() {
   // The ones that have something new that matters to Stremio, with what: what the person chose of the lists is kept, and the rest is what the addon says now
   const changes = asked
     .filter(({ manifest }) => manifest)
-    .map(({ addon, manifest }) => ({ addon, manifest, news: whatIsNew(addon.manifest, manifest, knownOf(addon, manifest)) }))
-    .filter(({ news }) => news.length)
-    .map(({ addon, manifest, news }) => ({ kind: "upgrade", address: addon.transportUrl, manifest: upgradedManifest(addon.manifest, manifest, knownOf(addon, manifest)), news }))
+    .map(({ addon, manifest }) => upgradeChange(addon, manifest))
+    .filter(change => change)
   for (const { addon, manifest } of asked) {
     answered[addon.transportUrl] = manifest || null
     if (manifest && Array.isArray(manifest.catalogs)) whole[addon.transportUrl] = seen[addon.transportUrl] = manifest.catalogs
@@ -933,6 +948,7 @@ function step(collection, change) {
     if (upgraded) upgraded.manifest = JSON.parse(JSON.stringify(change.manifest))
     return collection
   }
+  if (change.kind === "address") return changedAddress(collection, change)
   if (change.kind === "install") return installedCollection(collection, change.addon)
   if (change.kind === "move") return put(collection, change)
   if (change.kind === "restore") return restoredCollection(collection, change.addons)
@@ -1036,6 +1052,113 @@ function arrow(addon, at, step, symbol, direction) {
   button.disabled = at + step < 0 || at + step >= shownNow().length
   button.addEventListener("click", () => move(at, at + step, direction))
   return button
+}
+
+// Not for those Stremio won't let change, as its own Cinemeta, which are greyed
+function editButton(addon) {
+  const button = document.createElement("button")
+  button.type = "button"
+  button.className = "move"
+  button.textContent = "✎"
+  const locked = !!(addon.flags && addon.flags.protected)
+  button.disabled = locked
+  button.setAttribute("aria-label", locked ? addon.manifest.name + " has an address that can't be edited" : "Edit the address of " + addon.manifest.name)
+  button.title = locked ? "Stremio doesn't let this one be changed" : "Edit the address of " + addon.manifest.name
+  button.addEventListener("click", () => editAddress(addon))
+  return button
+}
+
+// The address in a box of its own, with its options one by one when it has them between commas, which is where what changes is, as the IP of a computer at home
+function editAddress(addon) {
+  const dialog = document.getElementById("editing")
+  const fields = document.getElementById("editing-fields")
+  const problem = document.getElementById("editing-problem")
+  document.getElementById("editing-title").textContent = "Edit the address of " + addon.manifest.name
+  problem.hidden = true
+  const parts = addressParts(addon.transportUrl)
+  const options = parts ? parts.options.slice() : []
+  const wholeAddress = document.createElement("input")
+  wholeAddress.type = "url"
+  wholeAddress.value = addon.transportUrl
+  wholeAddress.autocomplete = "off"
+  wholeAddress.spellcheck = false
+  wholeAddress.setAttribute("aria-label", "Address")
+  const inputs = () => [...fields.querySelectorAll(".option input")]
+  const draw = () => {
+    if (!parts) return fields.replaceChildren(wholeAddress)
+    const head = Object.assign(document.createElement("p"), { className: "address-part", textContent: parts.head })
+    const rows = options.map((option, at) => {
+      const row = document.createElement("div")
+      row.className = "option"
+      const input = Object.assign(document.createElement("input"), { value: option, autocomplete: "off", spellcheck: false })
+      input.setAttribute("aria-label", "Option " + (at + 1))
+      input.addEventListener("input", () => (options[at] = input.value))
+      const remove = Object.assign(document.createElement("button"), { type: "button", className: "move remove", textContent: "✕" })
+      remove.setAttribute("aria-label", "Take out option " + (at + 1))
+      remove.title = "Take it out"
+      remove.addEventListener("click", () => {
+        options.splice(at, 1)
+        draw()
+      })
+      row.append(input, remove)
+      return row
+    })
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "link-button", textContent: "Add an option" })
+    add.addEventListener("click", () => {
+      options.push("")
+      draw()
+      inputs().at(-1).focus()
+    })
+    const tail = Object.assign(document.createElement("p"), { className: "address-part", textContent: parts.tail })
+    fields.replaceChildren(head, ...rows, add, tail)
+  }
+  draw()
+  const address = () => (parts ? addressFromParts({ ...parts, options }) : wholeAddress.value.trim())
+  const close = () => dialog.close("cancel")
+  document.getElementById("editing-close").onclick = close
+  document.getElementById("editing-form").onsubmit = event => {
+    event.preventDefault()
+    const to = address()
+    if (!to || !/^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?\/manifest\.json$/.test(to)) {
+      problem.textContent = "That is not an address of an addon: it has to begin with https:// and end with /manifest.json, and an option can't have a space or a slash."
+      problem.hidden = false
+      return
+    }
+    if (to !== addon.transportUrl && addons.some(other => other.transportUrl === to)) {
+      problem.textContent = "Another addon of yours has that address."
+      problem.hidden = false
+      return
+    }
+    dialog.close(to === addon.transportUrl ? "cancel" : to)
+    if (to !== addon.transportUrl) changeAddress(addon, to)
+  }
+  dialog.showModal()
+  ;(parts ? inputs()[0] : wholeAddress)?.focus()
+}
+
+// What the page keeps by the address of an addon goes to the new one, and the addon is asked again there, as it may say something else with other options
+function changeAddress(addon, to) {
+  const from = addon.transportUrl
+  for (const kept of [whole, seen, answered]) if (from in kept) { kept[to] = kept[from]; delete kept[from] }
+  if (opened.delete(from)) opened.add(to)
+  keepWhole()
+  keepSeen()
+  record({ kind: "address", address: from, to }, "Changed the address of " + addon.manifest.name + " ✓")
+  void askAgain(to)
+}
+
+// A fresh manifest from the new address, put in the collection when it says something that matters to Stremio; not for an address on this computer or network
+async function askAgain(address) {
+  const addon = addons.find(other => other.transportUrl === address)
+  if (!addon || isHere(address)) return
+  const manifest = await askAddon(addon)
+  answered[address] = manifest || null
+  if (!manifest) return render()
+  if (Array.isArray(manifest.catalogs)) whole[address] = manifest.catalogs
+  keepWhole()
+  const change = upgradeChange(addon, manifest)
+  if (!change) return render()
+  record(change, "Upgraded " + manifest.name + " (" + change.news.join(", ") + ") ✓")
 }
 
 // Not for those Stremio won't let go of, as its own Cinemeta, which are greyed

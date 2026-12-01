@@ -1,5 +1,8 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises"
 import {
+  addressFromParts,
+  addressParts,
+  changedAddress,
   firstChange,
   howIs,
   installedCollection,
@@ -24,6 +27,9 @@ const functions = [
   typesWithoutSearch,
   movedCollection,
   firstChange,
+  changedAddress,
+  addressParts,
+  addressFromParts,
 ]
   .map(one => `const ${one.name} = ${one.toString()}`)
   .join("\n")

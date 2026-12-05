@@ -18,10 +18,18 @@ it("says an addon is up to date when it says what Stremio has, with the fields S
   expect(how).toBe("up to date")
 })
 
-it("doesn't say an addon is behind for its version, its text or its picture, which change nothing in Stremio", () => {
+it("says an addon is behind when its version is another, with its text and picture, which come with it", () => {
   const kept = { id: "a", name: "RTP", version: "0.15.1", description: "Old", logo: "old.png", catalogs: [rtp] }
 
-  const how = howIs(kept, { id: "a", name: "RTP Play", version: "0.15.2", description: "New", logo: "new.png", catalogs: [rtp] }, [rtp])
+  const news = whatIsNew(kept, { id: "a", name: "RTP Play", version: "0.15.2", description: "New", logo: "new.png", catalogs: [rtp] }, [rtp])
+
+  expect(news).toEqual(["version 0.15.1 → 0.15.2"])
+})
+
+it("doesn't say an addon is behind for a text or a picture that changed with its version the same", () => {
+  const kept = { id: "a", version: "0.15.1", description: "Old", logo: "old.png", catalogs: [rtp] }
+
+  const how = howIs(kept, { id: "a", version: "0.15.1", description: "New", logo: "new.png", catalogs: [rtp] }, [rtp])
 
   expect(how).toBe("up to date")
 })

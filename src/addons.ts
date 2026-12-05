@@ -120,8 +120,8 @@ export function manifestsDiffer(current: Manifest, fresh: Manifest): boolean {
 }
 
 // What an addon says now that matters to Stremio and Stremio doesn't have: a list that is new since the lists the person last knew (known), a list of Stremio's that the addon
-// no longer has, and what it answers to (catalog, meta, stream...). Its version, its text and its picture are not here: nothing changes in Stremio with them, and the person's
-// choice of lists, hidden or put in another order, is what this page is for, so it is never a difference. Plain code, as the ones above
+// no longer has, what it answers to (catalog, meta, stream...), and its version, which Stremio doesn't ask again for, and with it comes the text and the picture it
+// says now. The person's choice of lists, hidden or put in another order, is what this page is for, so it is never a difference. Plain code, as the ones above
 export function whatIsNew(current: Manifest, fresh: Manifest, known: Catalog[]): string[] {
   const fromCurrent = current.catalogs || []
   const fromFresh = fresh.catalogs || []
@@ -139,13 +139,14 @@ export function whatIsNew(current: Manifest, fresh: Manifest, known: Catalog[]):
     ...(gone.length ? [`${gone.length === 1 ? "list" : "lists"} no longer there: ${gone.join(", ")}`] : []),
     ...(gained.length ? [`now also answers to ${gained.join(", ")}`] : []),
     ...(lost.length ? [`no longer answers to ${lost.join(", ")}`] : []),
+    ...(current.version && fresh.version && current.version !== fresh.version ? [`version ${current.version} → ${fresh.version}`] : []),
   ]
   const [kept, said] = [current, fresh].map(manifest => ({ resources: manifest.resources, types: manifest.types, idPrefixes: manifest.idPrefixes }))
   if (!gained.length && !lost.length && manifestsDiffer(kept, said)) news.push("answers for other types or ids")
   return news
 }
 
-// How an addon is, by what it says now (nothing, when it doesn't answer) and what Stremio has of it: behind only when something that matters to Stremio is new, and nothing
+// How an addon is, by what it says now (nothing, when it doesn't answer) and what Stremio has of it: behind only when something that matters to Stremio or its version is new, and nothing
 // of what the person chose. Plain code, as the ones above
 export function howIs(current: Manifest, fresh: Manifest | undefined, known: Catalog[]): "silent" | "outdated" | "up to date" {
   if (!fresh) return "silent"

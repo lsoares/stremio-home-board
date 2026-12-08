@@ -363,7 +363,7 @@ function groupRow(rows, at, group) {
   const name = document.createElement("span")
   name.className = "name"
   const kind = catalog ? catalog.type[0].toUpperCase() + catalog.type.slice(1) : ""
-  const label = catalog ? [addon.manifest.name, title || catalog.name || catalog.id, kind].join(" - ") : addon.manifest.name
+  const label = catalog ? [addon.manifest.name, title || shortName(addon, catalog), kind].join(" - ") : addon.manifest.name
   name.textContent = label
   const shown = Object.assign(document.createElement("input"), { type: "checkbox", checked: !hidden })
   shown.setAttribute("role", "switch")

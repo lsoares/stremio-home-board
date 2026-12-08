@@ -6,9 +6,12 @@ import {
   firstChange,
   howIs,
   installedCollection,
+  listsOf,
   manifestsDiffer,
   movedCollection,
+  movedLists,
   restoredCollection,
+  shownLists,
   typesWithoutSearch,
   upgradedManifest,
   whatIsNew,
@@ -30,6 +33,9 @@ const functions = [
   changedAddress,
   addressParts,
   addressFromParts,
+  listsOf,
+  movedLists,
+  shownLists,
 ]
   .map(one => `const ${one.name} = ${one.toString()}`)
   .join("\n")

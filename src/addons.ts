@@ -210,3 +210,75 @@ export function addressFromParts(parts: { head: string; options: string[]; separ
   if (options.some(option => /[/?#\s]/.test(option))) return undefined
   return parts.head + (options.length ? options.join(parts.separator) + parts.tail : parts.tail.slice(1))
 }
+
+type Extra = { name: string; isRequired?: boolean }
+type Resource = string | { name: string }
+type OnBoard = {
+  transportUrl: string
+  manifest: { resources?: Resource[]; catalogs?: (Catalog & { extra?: Extra[]; extraRequired?: string[]; extraSupported?: string[] })[] } & Record<
+    string,
+    unknown
+  >
+}
+type Weight = number | [number, string]
+type Group = "board" | "search" | "streams"
+
+// The lists in the order Stremio shows them, for what a person whose account has catalog weights can put in order: the lists of the Board, those that take a search, and, for the
+// streams, the addons that give them (they have no list, and the lists here have none). That is not the order of the addons: each is put where the person wants it, among
+// those of other addons, and Stremio keeps it apart, as one number for each, in the order they go, with a minus for the one that is hidden and a pair, the number and a title,
+// for one that was given another name. The number is its place among those of its group as the addons have them now, as Stremio counts them: so these numbers mean something
+// only with the addons as they were when they were written. The ones that no number tells come last, as the addons have them, and a number with nothing for it is let go.
+// Each has a key, as Stremio tells them apart: the address of its addon, and for a list its type and its id, joined by |. Plain code, as the ones above
+export function listsOf<T extends OnBoard>(
+  addons: T[],
+  weights: Weight[],
+  group: Group,
+): { addon: T; catalog?: Catalog; number: number; hidden: boolean; title?: string; key: string }[] {
+  const all = addons
+    .flatMap((addon): { addon: T; catalog?: Catalog }[] => {
+      const lists = addon.manifest.catalogs || []
+      const names = addon.manifest.resources?.map(resource => (typeof resource === "string" ? resource : resource.name)) || []
+      if (group === "streams") return names.includes("stream") ? [{ addon, catalog: undefined }] : []
+      const takes = (catalog: (typeof lists)[number]) => [...(catalog.extra || []).map(extra => extra.name), ...(catalog.extraSupported || [])]
+      if (group === "search") return lists.filter(catalog => takes(catalog).includes("search")).map(catalog => ({ addon, catalog }))
+      if (!names.some(name => ["catalog", "meta"].includes(name))) return []
+      return lists
+        .filter(
+          catalog =>
+            !takes(catalog).some(name => ["lastVideosIds", "calendarVideosIds"].includes(name)) &&
+            !(catalog.extraRequired || []).length &&
+            !(catalog.extra || []).some(extra => extra.isRequired),
+        )
+        .map(catalog => ({ addon, catalog }))
+    })
+    .map((list, at) => ({ ...list, number: at + 1, key: [list.addon.transportUrl, ...(list.catalog ? [list.catalog.type, list.catalog.id] : [])].join("|") }))
+  const told = weights.map(weight => (Array.isArray(weight) ? weight : ([weight, undefined] as const)))
+  const placed = told.flatMap(([number, title]) => {
+    const list = all.find(one => one.number === Math.abs(number))
+    return list ? [{ ...list, hidden: number < 0, title }] : []
+  })
+  const once = placed.filter((one, at) => placed.findIndex(other => other.key === one.key) === at)
+  const left = all.filter(list => !told.some(([number]) => Math.abs(number) === list.number)).map(list => ({ ...list, hidden: false, title: undefined }))
+  return [...once, ...left]
+}
+
+// The numbers of a group once one of its lists is put before another, or last when there is none to put it before, as the keys tell them. What the person did to the others
+// stays, and to the one that moves. The numbers are those of the addons as they are given here, so they are to be kept with these addons and no others. Plain code, as the ones above
+export function movedLists<T extends OnBoard>(addons: T[], weights: Weight[], group: Group, moved: string, before: string): Weight[] {
+  const rows = listsOf(addons, weights, group)
+  const one = rows.find(row => row.key === moved)
+  if (!one || moved === before) return weights
+  const rest = rows.filter(row => row !== one)
+  const at = rest.findIndex(row => row.key === before)
+  rest.splice(at === -1 ? rest.length : at, 0, one)
+  return rest.map(row => (row.title ? ([row.hidden ? -row.number : row.number, row.title] as [number, string]) : row.hidden ? -row.number : row.number))
+}
+
+// The numbers of a group with one of its lists shown, or hidden, which is the sign of its number: the order and the titles stay as they are, and every list has its number once
+// this is kept. Plain code, as the ones above
+export function shownLists<T extends OnBoard>(addons: T[], weights: Weight[], group: Group, key: string, shown: boolean): Weight[] {
+  return listsOf(addons, weights, group).map(row => {
+    const number = (row.key === key ? !shown : row.hidden) ? -row.number : row.number
+    return row.title ? ([number, row.title] as [number, string]) : number
+  })
+}

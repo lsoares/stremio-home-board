@@ -117,7 +117,7 @@ it("opens on the view the address asks for, with ?view=, and on all the addons w
   const page = readFileSync("site/index.template.html", "utf8")
 
   expect(page).toContain('new URLSearchParams(location.search).get("view")')
-  expect(page).toContain('["catalog", "streams", "all"]')
+  expect(page).toContain('["catalog", "search", "streams", "all"]')
   expect(page).toContain('|| "all"')
 })
 

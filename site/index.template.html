@@ -31,7 +31,8 @@ try {
 <span id="view-title">View</span>
 <div class="segmented">
 <label><input type="radio" name="view" value="all" checked><span>All</span></label>
-<label><input type="radio" name="view" value="catalog"><span>Catalog</span></label>
+<label><input type="radio" name="view" value="catalog"><span id="view-catalog">Catalog</span></label>
+<label id="view-search" hidden><input type="radio" name="view" value="search"><span>Search</span></label>
 <label><input type="radio" name="view" value="streams"><span>Streams</span></label>
 </div>
 </div>
@@ -126,13 +127,10 @@ try {
   const dialog = document.getElementById("contact-dialog")
   document.querySelector(".open-contact").addEventListener("click", () => dialog.showModal())
   dialog.querySelector(".dialog-x").addEventListener("click", () => dialog.close())
-  dialog.addEventListener("click", event => event.target === dialog && dialog.close())
   const finding = document.getElementById("find-dialog")
   finding.querySelector(".dialog-x").addEventListener("click", () => finding.close())
-  finding.addEventListener("click", event => event.target === finding && finding.close())
   const peeking = document.getElementById("peek-dialog")
   peeking.querySelector(".dialog-x").addEventListener("click", () => peeking.close())
-  peeking.addEventListener("click", event => event.target === peeking && peeking.close())
   const form = document.getElementById("contact")
   form.addEventListener("submit", async event => {
     event.preventDefault()
@@ -175,13 +173,20 @@ const emptied = new Set()
 // over what Stremio has then, so what was done elsewhere meanwhile, as an addon installed, stays; and what is shown is the one with the other
 let server = []
 let pending = []
+// The order a person whose account has catalog weights gave the lists of the Board and of the search, and the addons of the streams, as Stremio keeps it (numbers, see listsOf):
+// {board, search, streams}, or null where the account has none to give, and the Board then goes by the order of the addons, as the page says
+let boardWeights = null
+// What each view is of, for the accounts that can put the lists in order: the tabs are those of Stremio's own page
+const groupOfView = { catalog: "board", search: "search", streams: "streams" }
+// The list being dragged, by its place among those shown
+let rowDrag = -1
 // Where the addon being dragged is, so that the places it can't go to are not offered while it is over them
 let dragFrom = -1
 // The list being dragged, and the addon it is of, as a list goes only among the ones of its own addon
 let listDrag = null
 // Which addons are shown: the ones with lists for the Board, the ones that give streams, or all of them; the ones shown can be put in order among each other, as the order of the streams is of all of them
 // and `?view=` opens it on one of them, for the addons that send people here to put themselves first among the ones they are with
-let view = ["catalog", "streams", "all"].find(one => one === new URLSearchParams(location.search).get("view")) || "all"
+let view = ["catalog", "search", "streams", "all"].find(one => one === new URLSearchParams(location.search).get("view")) || "all"
 document.querySelector(`input[name="view"][value="${view}"]`).checked = true
 
 // FUNCTIONS
@@ -189,10 +194,15 @@ document.querySelector(`input[name="view"][value="${view}"]`).checked = true
 document.getElementById("connect").addEventListener("click", () => {
   askStremio()
 })
-// A click on the dim, which is the box itself, as what is in it fills it
-document.getElementById("confirm").addEventListener("click", event => {
-  if (event.target === event.currentTarget) event.currentTarget.close()
-})
+// A click on the dim closes any box, as the dim is the box itself and what is in it fills it
+// (only when the press was on the dim too, so that selecting text in a field and letting go outside doesn't close it)
+for (const box of document.querySelectorAll("dialog")) {
+  let pressedOnDim = false
+  box.addEventListener("pointerdown", event => {
+    pressedOnDim = event.target === box
+  })
+  box.addEventListener("click", event => event.target === box && pressedOnDim && box.close())
+}
 document.getElementById("upgrade").addEventListener("click", upgradeAll)
 document.getElementById("catalog-label").addEventListener("change", event => {
   view = event.target.value
@@ -256,6 +266,8 @@ async function load(key) {
     authKey = key
     server = (await stremio("addonCollectionGet", { type: "AddonCollectionGet", authKey, update: true })).addons
     addons = apply(pending, server)
+    boardWeights = await readBoardWeights()
+    showTabs()
     remember(key)
     document.documentElement.classList.remove("returning")
     document.getElementById("connect").hidden = true
@@ -308,10 +320,128 @@ function shownNow() {
   return addons.filter(addon => inView(addon))
 }
 
+// The order that Stremio has for the lists now, not as it would be with what was done here and is not saved, as the numbers that order them are those of the addons it has
+async function readBoardWeights() {
+  try {
+    const user = await stremio("getUser", { type: "GetUser", authKey })
+    if (!user.features?.catalogWeights) return null
+    const weights = user.premiumPrefs?.catalogWeights || {}
+    return { board: weights.board || [], search: weights.search || [], streams: weights.streams || [] }
+  } catch {
+    return null
+  }
+}
+
+// With the order to give, the choices of the view are the tabs of Stremio's own page: all the addons, and then the Board, the search and the streams, each in the order Stremio shows it
+function showTabs() {
+  const tabs = Boolean(boardWeights)
+  document.getElementById("catalog-label").classList.toggle("tabs", tabs)
+  document.getElementById("view-search").hidden = !tabs
+  document.getElementById("view-catalog").textContent = tabs ? "Board" : "Catalog"
+  if (!tabs && view === "search") view = "all"
+  document.querySelector(`input[name="view"][value="${view}"]`).checked = true
+}
+
+// One line for each list of the view, in the order Stremio shows them, among all the addons: a handle, the addon's picture, its name and the list's, and a switch
+function groupRow(rows, at, group) {
+  const { addon, catalog, hidden, title, key } = rows[at]
+  const row = document.createElement("li")
+  row.className = "board-list" + (hidden ? " hidden-list" : "")
+  // Each addon has a colour of its own, so the lists of one are seen as such among the others (the streams have a line for each addon, so none there): its place among the addons, spread round the colour wheel by the golden angle,
+  // so that the ones next to each other are far apart; the name is there as well, as colour is not the only way to tell
+  if (catalog) row.style.setProperty("--hue", String(Math.round((server.findIndex(one => one.transportUrl === addon.transportUrl) * 137.508) % 360)))
+  // Dragged by what is not a button or a switch, as it is made draggable as the pointer goes down there, and not before
+  row.addEventListener("pointerdown", event => {
+    row.draggable = !event.target.closest("button, a, input, label")
+  })
+  row.addEventListener("pointerup", () => {
+    row.draggable = false
+  })
+  const grip = document.createElement("span")
+  grip.className = "grip"
+  grip.setAttribute("aria-hidden", "true")
+  const name = document.createElement("span")
+  name.className = "name"
+  const kind = catalog ? catalog.type[0].toUpperCase() + catalog.type.slice(1) : ""
+  const label = catalog ? [addon.manifest.name, title || catalog.name || catalog.id, kind].join(" - ") : addon.manifest.name
+  name.textContent = label
+  const shown = Object.assign(document.createElement("input"), { type: "checkbox", checked: !hidden })
+  shown.setAttribute("role", "switch")
+  shown.setAttribute("aria-label", "Show " + label)
+  shown.addEventListener("change", () => keepOrder(group, (addons, weights) => shownLists(addons, weights, group, key, shown.checked)))
+  const switcher = document.createElement("label")
+  switcher.className = "switch"
+  switcher.append(shown, document.createElement("span"))
+  row.append(grip, addon.manifest.logo ? image(addon.manifest.logo) : placeholder(), name, switcher)
+  row.addEventListener("dragstart", event => {
+    event.dataTransfer.setData("text/plain", String(at))
+    rowDrag = at
+    row.classList.add("dragging")
+  })
+  row.addEventListener("dragend", () => {
+    row.classList.remove("dragging")
+    row.draggable = false
+    rowDrag = -1
+  })
+  // Where it would land is a line, above this one or below it by where in it the pointer is
+  row.addEventListener("dragover", event => {
+    if (rowDrag === -1) return
+    event.preventDefault()
+    const before = isBefore(event, row)
+    row.classList.toggle("drop-before", before)
+    row.classList.toggle("drop-after", !before)
+  })
+  row.addEventListener("dragleave", () => row.classList.remove("drop-before", "drop-after"))
+  row.addEventListener("drop", event => {
+    event.preventDefault()
+    row.classList.remove("drop-before", "drop-after")
+    const slot = isBefore(event, row) ? at : at + 1
+    if (rowDrag !== -1 && slot !== rowDrag && slot !== rowDrag + 1) putBefore(rows, rowDrag, slot, group)
+  })
+  return row
+}
+
+// The list at a place is put before the one that is at the slot, or last with none there
+function putBefore(rows, from, slot, group) {
+  const [moved, target] = [rows[from].key, rows[slot] ? rows[slot].key : ""]
+  keepOrder(group, (addons, weights) => movedLists(addons, weights, group, moved, target))
+}
+
+// A change to the order of a group is shown at once, and kept in Stremio over what it has then: the numbers it has are those of the addons it has, so they are read again with them
+// before the change is made, and what is kept is the three groups, of which only this one changes
+function keepOrder(group, change) {
+  boardWeights = { ...boardWeights, [group]: change(server, boardWeights[group]) }
+  render()
+  saving = saving.then(async () => {
+    say("Saving…")
+    try {
+      const [current, user] = await Promise.all([
+        stremio("addonCollectionGet", { type: "AddonCollectionGet", authKey, update: false }),
+        stremio("getUser", { type: "GetUser", authKey }),
+      ])
+      const weights = { board: [], search: [], streams: [], ...user.premiumPrefs?.catalogWeights }
+      await stremio("premiumPrefs/saveCatalogWeights", {
+        type: "SaveCatalogWeights",
+        authKey,
+        catalogWeights: { ...weights, [group]: change(current.addons, weights[group]) },
+      })
+      boardWeights = (await readBoardWeights()) || boardWeights
+      render()
+      say("Saved ✓ If it helped, you can support me on Ko-fi.", "good")
+    } catch (error) {
+      boardWeights = (await readBoardWeights()) || boardWeights
+      render()
+      say("It couldn't be saved: " + error.message, "bad")
+    }
+  })
+}
+
 function render() {
   const onBoard = visible()
   const shown = shownNow()
-  list.replaceChildren(...shown.map(item))
+  const group = boardWeights && groupOfView[view]
+  const rows = group ? listsOf(server, boardWeights[group], group) : []
+  list.replaceChildren(...(group ? rows.map((_, at) => groupRow(rows, at, group)) : shown.map(item)))
   const behind = addons.filter(addon => healthOf(addon) === "outdated").length
   document.getElementById("upgrade").textContent = behind ? "Upgrade all (" + behind + ")" : "Upgrade all"
 }
@@ -327,9 +457,10 @@ function cinemetaWarning(shown) {
 
 function item(addon, at) {
   const row = document.createElement("li")
-  // Dragged by the top of it, where the icon and the name are, and not by its lists or its buttons: it is made draggable as the pointer goes down there, and not before
+  // Dragged by the top of it, where the icon and the name are, and not by its lists or its buttons: it is made draggable as the pointer goes down there, and not before.
+  // With the order of the lists in Stremio's hands (the account has catalog weights), the order of the addons here is of no use for the lists, and moving one would shift their numbers: it stays
   row.addEventListener("pointerdown", event => {
-    row.draggable = !event.target.closest(".list, button, a, input, label")
+    row.draggable = !boardWeights && !event.target.closest(".list, button, a, input, label")
   })
   row.addEventListener("pointerup", () => {
     row.draggable = false
@@ -373,7 +504,7 @@ function item(addon, at) {
     toggleOpen(addon)
   })
   name.append(title, subOf(addon))
-  row.append(logo, name, configureLink(addon), editButton(addon), arrow(addon, at, -1, "▲", "up"), arrow(addon, at, 1, "▼", "down"), uninstallButton(addon))
+  row.append(logo, name, configureLink(addon), editButton(addon), uninstallButton(addon))
   if (opened.has(addon.transportUrl)) row.append(bodyOf(addon, [...title.querySelectorAll(".flag")]))
   // A click on the row opens or closes its lists, except on what has a click of its own
   row.addEventListener("click", event => {
@@ -490,9 +621,7 @@ function bodyOf(addon, marks) {
   if (all.length === 1) {
     const solo = document.createElement("div")
     solo.className = "list"
-    const name = document.createElement("span")
-    name.textContent = shortName(addon, all[0]) + " · " + (all[0].type === "movie" ? "movies" : all[0].type)
-    solo.append(name, peekButton(addon, all[0]))
+    solo.append(peekButton(addon, all[0]))
     box.append(solo)
   }
   if (only.length) box.append(previewOf(only, true))
@@ -500,22 +629,16 @@ function bodyOf(addon, marks) {
     const on = shown.includes(catalog)
     const row = document.createElement("div")
     row.className = "list"
-    const label = document.createElement("label")
     const tick = Object.assign(document.createElement("input"), { type: "checkbox", checked: on })
+    tick.setAttribute("role", "switch")
+    tick.setAttribute("aria-label", "Show " + shortName(addon, catalog) + " on the Board")
     tick.addEventListener("change", () => toggle(addon, catalog, tick.checked))
-    label.title = on ? "Untick to hide this list from the Board" : "Tick to show this list on the Board"
-    label.append(tick, " " + shortName(addon, catalog) + " · " + (catalog.type === "movie" ? "movies" : catalog.type))
-    if (emptied.has(previewKey(addon, catalog))) label.append(" ", flagOf("caution", "It answered with no titles at all"))
-    row.append(label)
-    row.append(peekButton(addon, catalog))
-    // Only the ones ticked have a place in the order
-    if (on) {
-      const place = shown.indexOf(catalog)
-      row.append(
-        listArrow(addon, catalog, "▲", "up", place === 0, () => shift(addon, catalog, shown[place - 1])),
-        listArrow(addon, catalog, "▼", "down", place === shown.length - 1, () => shift(addon, catalog, shown[place + 2])),
-      )
-    }
+    const switcher = document.createElement("span")
+    switcher.className = "switch"
+    switcher.title = on ? "Switch off to hide this list from the Board" : "Switch on to show this list on the Board"
+    switcher.append(tick, document.createElement("span"))
+    row.append(switcher, peekButton(addon, catalog))
+    if (emptied.has(previewKey(addon, catalog))) row.append(flagOf("caution", "It answered with no titles at all"))
     // The line and its posters are one, and are what is dragged: only the ones ticked, as they are the ones in an order
     const entry = document.createElement("div")
     entry.className = "entry"
@@ -680,12 +803,12 @@ function foundAction(one) {
   return button
 }
 
-// The + beside a list: its titles in a row, as Stremio draws them, each a link to its page in Stremio web
+// The name of a list, which opens its titles in a row, as Stremio draws them, each a link to its page in Stremio web
 function peekButton(addon, catalog) {
   const button = document.createElement("button")
   button.type = "button"
-  button.className = "move peek"
-  button.textContent = "+"
+  button.className = "peek-name"
+  button.textContent = shortName(addon, catalog) + " · " + (catalog.type === "movie" ? "movies" : catalog.type)
   button.title = "See what is in it"
   button.setAttribute("aria-label", "See what is in " + shortName(addon, catalog))
   button.addEventListener("click", () => peek(addon, catalog))
@@ -731,18 +854,6 @@ async function askForPreviews(addon) {
     } catch {}
   }))
   if (opened.has(addon.transportUrl)) render()
-}
-
-function listArrow(addon, catalog, symbol, direction, disabled, onClick) {
-  const button = document.createElement("button")
-  button.type = "button"
-  button.className = "move"
-  button.textContent = symbol
-  button.disabled = disabled
-  button.setAttribute("aria-label", "Move " + shortName(addon, catalog) + " " + direction)
-  button.title = "Move " + direction
-  button.addEventListener("click", onClick)
-  return button
 }
 
 // A list goes before another, or last when there is none
@@ -927,7 +1038,7 @@ function isHere(address) {
 // Without the name of the addon, which most lists begin with and the row already says
 function shortName(addon, catalog) {
   const name = catalog.name || catalog.id
-  const rest = name.toLowerCase().startsWith(addon.manifest.name.toLowerCase()) ? name.slice(addon.manifest.name.length).replace(/^[ —–:-]+/, "") : name
+  const rest = name.toLowerCase().startsWith(addon.manifest.name.toLowerCase()) ? name.slice(addon.manifest.name.length).replace(/^[ —–:·•-]+/, "") : name
   return rest || name
 }
 
@@ -1045,19 +1156,6 @@ function configureLink(addon) {
   return link
 }
 
-// For where a drag can't be, as on a phone, and for the keyboard
-function arrow(addon, at, step, symbol, direction) {
-  const button = document.createElement("button")
-  button.type = "button"
-  button.className = "move"
-  button.textContent = symbol
-  button.setAttribute("aria-label", "Move " + addon.manifest.name + " " + direction)
-  button.title = "Move " + direction
-  button.disabled = at + step < 0 || at + step >= shownNow().length
-  button.addEventListener("click", () => move(at, at + step, direction))
-  return button
-}
-
 // Not for those Stremio won't let change, as its own Cinemeta, which are greyed
 function editButton(addon) {
   const button = document.createElement("button")
@@ -1085,41 +1183,55 @@ function editAddress(addon) {
   let typed = addon.transportUrl
   let parts = addressParts(typed)
   let options = parts ? parts.options.slice() : []
+  // Which options have a box for the name and one for the value: those that have an = already, and those added here
+  let paired = options.map(option => option.includes("="))
   let editing = -1
   const address = () => (parts ? addressFromParts({ ...parts, options }) : typed.trim())
-  const inputs = () => [...fields.querySelectorAll(".option input")]
+  const fieldsOf = () => [...fields.querySelectorAll(".option input")]
   const draw = () => {
     const rows = options.map((option, at) => {
       const row = document.createElement("div")
       row.className = "option"
-      const input = Object.assign(document.createElement("input"), { value: option, autocomplete: "off", spellcheck: false })
-      input.setAttribute("aria-label", "Option " + (at + 1))
-      input.addEventListener("input", () => {
-        options[at] = input.value
-        showResult()
-      })
-      input.addEventListener("focus", () => {
-        editing = at
-        showResult()
-      })
+      // An option that is a name and a value, as langs=por,eng, has a box for each; the join is made again as either is typed
+      const equals = option.indexOf("=")
+      const [name, value] = !paired[at] ? [undefined, option] : equals === -1 ? ["", ""] : [option.slice(0, equals), option.slice(equals + 1)]
+      const field = (text, label) => {
+        const input = Object.assign(document.createElement("input"), { value: text, autocomplete: "off", spellcheck: false })
+        input.setAttribute("aria-label", label)
+        input.addEventListener("focus", () => {
+          editing = at
+          showResult()
+        })
+        return input
+      }
+      const inputs = name === undefined ? [field(value, "Option " + (at + 1))] : [field(name, "Name of option " + (at + 1)), field(value, "Value of option " + (at + 1))]
+      if (name !== undefined) inputs[0].className = "option-name"
+      for (const input of inputs)
+        input.addEventListener("input", () => {
+          const [first, second = ""] = inputs.map(one => one.value)
+          options[at] = inputs.length === 2 && !first && !second ? "" : inputs.map(one => one.value).join("=")
+          showResult()
+        })
       const remove = Object.assign(document.createElement("button"), { type: "button", className: "move remove", textContent: "✕" })
       remove.setAttribute("aria-label", "Take out option " + (at + 1))
       remove.title = "Take it out"
       remove.addEventListener("click", () => {
         options.splice(at, 1)
+        paired.splice(at, 1)
         editing = -1
         draw()
         showResult()
       })
-      row.append(input, remove)
+      row.append(...inputs, remove)
       return row
     })
     const add = Object.assign(document.createElement("button"), { type: "button", className: "link-button", textContent: "Add an option" })
     add.addEventListener("click", () => {
       options.push("")
+      paired.push(true)
       draw()
       showResult()
-      inputs().at(-1).focus()
+      fieldsOf().at(-2).focus()
     })
     fields.replaceChildren(...rows, ...(parts ? [add] : []))
   }
@@ -1149,6 +1261,7 @@ function editAddress(addon) {
     typed = result.textContent
     parts = addressParts(typed.trim())
     options = parts ? parts.options.slice() : []
+    paired = options.map(option => option.includes("="))
     editing = -1
     draw()
     showConfigure()
@@ -1177,7 +1290,7 @@ function editAddress(addon) {
     if (to !== addon.transportUrl) changeAddress(addon, to)
   }
   dialog.showModal()
-  ;(parts ? inputs()[0] : result).focus()
+  ;(parts ? fieldsOf()[0] : result).focus()
 }
 
 // What the page keeps by the address of an addon goes to the new one, and the addon is asked again there, as it may say something else with other options
@@ -1235,11 +1348,10 @@ function uninstall(addon) {
 }
 
 // Said by the one it goes before, and not by its place, as the places are not the same when it is put over what Stremio has then
-function move(from, to, direction) {
+function move(from, to) {
   const rest = shownNow()
   const [moved] = rest.splice(from, 1)
   record({ kind: "move", address: moved.transportUrl, before: rest[to] ? rest[to].transportUrl : "", among: view })
-  if (direction) list.children[to].querySelector('[aria-label$="' + direction + '"]').focus()
 }
 
 // The ones it was done among, in the view it was done in, change places among the places those same ones had, so the others never move

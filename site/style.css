@@ -325,6 +325,142 @@ body:has(dialog[open]) {
 .addons li.dragging {
   opacity: 0.4;
 }
+.addons li.board-list {
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.9rem 0.5rem 0.6rem;
+  cursor: default;
+}
+.addons li.board-list .logo-small,
+.addons li.board-list .name {
+  cursor: grab;
+}
+.addons li.board-list[style*="--hue"] {
+  --tint: hsl(var(--hue) 65% 55%);
+  background: color-mix(in srgb, var(--tint) 20%, var(--bg));
+  border-color: color-mix(in srgb, var(--tint) 35%, var(--line));
+}
+.addons li.board-list[style*="--hue"]:hover {
+  background: color-mix(in srgb, var(--tint) 30%, var(--bg));
+  border-color: color-mix(in srgb, var(--tint) 55%, var(--line));
+}
+.addons li.board-list:not([style*="--hue"]):hover {
+  border-color: var(--line);
+}
+.addons li.board-list .name {
+  overflow-wrap: anywhere;
+}
+.addons li.board-list.hidden-list .name,
+.addons li.board-list.hidden-list .logo-small {
+  opacity: 0.55;
+}
+.addons li.board-list .grip {
+  flex: none;
+  width: 0.9rem;
+  height: 1.4rem;
+  cursor: grab;
+  background: radial-gradient(circle, var(--muted) 1.4px, transparent 1.6px) 0 0 / 0.45rem 0.45rem;
+  opacity: 0.8;
+}
+.switch {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 2.5rem;
+  height: 1.45rem;
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  background: var(--line);
+  transition: background 0.15s;
+  pointer-events: none;
+}
+.switch span::after {
+  content: "";
+  position: absolute;
+  top: 0.18rem;
+  left: 0.18rem;
+  width: 1.09rem;
+  height: 1.09rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.switch input:checked + span {
+  background: var(--good);
+}
+.switch input:checked + span::after {
+  transform: translateX(1.05rem);
+}
+.switch input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch span,
+  .switch span::after {
+    transition: none;
+  }
+}
+/* The choice of view, with an order to give, is the tabs of Stremio's own page, on a line of their own above the lists */
+.toolbar .tool-check {
+  margin-inline-start: 0.75rem;
+}
+.toolbar .tool-check.tabs {
+  flex: 1 0 100%;
+  order: 2;
+  margin: 0.5rem 0 0;
+  gap: 0;
+}
+.tool-check.tabs #view-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.tool-check.tabs .segmented {
+  display: flex;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  overflow: visible;
+}
+.tool-check.tabs .segmented label {
+  flex: 1;
+  padding: 0.55rem 0.25rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+  text-align: center;
+}
+.tool-check.tabs .segmented label + label {
+  border-inline-start: 0;
+}
+.tool-check.tabs .segmented label:has(input:checked) {
+  background: none;
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.tool-check.tabs .segmented label[hidden] {
+  display: none;
+}
 .addons li {
   position: relative;
   cursor: pointer;
@@ -430,19 +566,23 @@ body:has(dialog[open]) {
   opacity: 0.35;
   filter: grayscale(1);
 }
-.addons .lists .list label {
+.addons .lists .list .peek-name {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.addons .lists .list .peek {
-  margin-left: 0.3rem;
-}
-.addons .lists .list .peek + .move {
-  margin-left: auto;
+.addons .lists .list .peek-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .addons .lists .list {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.5rem;
   min-height: 1.5rem;
   margin-top: 0.3rem;
 }
@@ -492,15 +632,15 @@ a.move {
   color: var(--accent);
   background: var(--line);
 }
-.move.remove:hover:not(:disabled) {
+.move.remove {
   color: var(--bad);
+}
+.move.remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
 }
 .move:disabled {
   opacity: 0.25;
   cursor: default;
-}
-.remove:hover:not(:disabled) {
-  color: var(--bad);
 }
 .danger {
   background: #c62f2f;
@@ -931,6 +1071,9 @@ dialog .find-heading:empty {
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+#editing-fields .option-name {
+  flex: 0 1 38%;
 }
 #editing-fields .option {
   display: flex;

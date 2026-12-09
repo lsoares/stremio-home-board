@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { Script } from "node:vm"
 import { expect, it } from "vitest"
 import { firstChange, installedCollection, movedCollection, restoredCollection } from "../src/addons"
 
@@ -36,8 +37,8 @@ it("has scripts that compile, each in its own scope", () => {
 
   expect(scripts.length).toBeGreaterThan(1)
   for (const [, attributes, code] of scripts) {
-    if (attributes.includes("module")) new Function(`return async () => {${code.replace(/^\s*import .*$/gm, "")}}`)
-    else new Function(code)
+    if (attributes.includes("module")) new Script(`(async () => {${code.replace(/^\s*import .*$/gm, "")}})`)
+    else new Script(code)
   }
 })
 

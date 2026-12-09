@@ -1,2 +1,16 @@
 #!/bin/sh
+set -e
+
+if ! npm outdated; then
+  printf "Libraries out of date. Update them now? [y/N] "
+  answer=n
+  { read -r answer < /dev/tty; } 2>/dev/null || true
+  if [ "$answer" = y ]; then
+    names=$(npm outdated --json | node -p "Object.keys(JSON.parse(require('fs').readFileSync(0, 'utf8'))).map(name => name + '@latest').join(' ')")
+    npm install $names
+    echo "Updated. Run the checks, commit package.json and package-lock.json, and push again."
+  fi
+  exit 1
+fi
+
 npm run check

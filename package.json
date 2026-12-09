@@ -5,13 +5,13 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "vitest run --dir test",
-    "check": "biome check . && knip && tsc --noEmit -p . && vitest run --dir test",
+    "check": "biome check --error-on-warnings . && knip && tsc --noEmit -p . && vitest run --dir test",
     "postinstall": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^26.6.11",
-    "knip": "^6.48.0",
+    "knip": "^6.53.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

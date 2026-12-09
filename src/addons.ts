@@ -103,7 +103,7 @@ export function manifestsDiffer(current: Manifest, fresh: Manifest): boolean {
             list.id,
             list.name || "",
             ...Object.keys(asked)
-              .sort()
+              .sort((a, b) => a.localeCompare(b))
               .map(name => [name, asked[name]].join("=")),
           ].join("|")
         }),
